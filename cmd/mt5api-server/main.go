@@ -38,6 +38,8 @@ type server struct {
 	apiKey   string
 }
 
+const snapshotReconnectAfter = 45 * time.Second
+
 func loadAccounts() (map[string]*accountState, error) {
 	raw := os.Getenv("MT5APIGO_ACCOUNTS_JSON")
 	if raw == "" {
@@ -117,6 +119,22 @@ func (s *server) getClient(ctx context.Context, id string) (*accountState, *mt5.
 	return a, c, err
 }
 
+func (s *server) getFreshClient(ctx context.Context, id string) (*accountState, *mt5.Client, error) {
+	a, c, err := s.getClient(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	snap := c.Account()
+	if snap.Synced && !snap.SnapshotAt.IsZero() && time.Since(snap.SnapshotAt) <= snapshotReconnectAfter {
+		return a, c, nil
+	}
+	// WebTerminal sessions can silently stop delivering account pushes. Reconnect
+	// the cached session so a stale balance can never be presented as live.
+	a.close()
+	c, err = a.connect(ctx)
+	return a, c, err
+}
+
 func accountInfo(snap mt5.AccountSnapshot) map[string]any {
 	profit := snap.Equity - snap.Balance
 	return map[string]any{"login": snap.Login, "server": snap.Server, "name": snap.Name, "company": snap.Company, "currency": snap.Currency, "balance": snap.Balance, "credit": snap.Credit, "equity": snap.Equity, "profit": profit, "margin": snap.Margin, "margin_free": snap.FreeMargin, "free_margin": snap.FreeMargin, "trade_allowed": snap.Rights&4 == 0, "trade_expert": true, "available": snap.Synced, "status": map[bool]string{true: "ok", false: "stale"}[snap.Synced], "source": "mt5_api_go"}
@@ -136,7 +154,7 @@ func (s *server) storedCommand(result any) map[string]any {
 	return command
 }
 func (s *server) live(w http.ResponseWriter, r *http.Request, id string) {
-	a, c, err := s.getClient(r.Context(), id)
+	a, c, err := s.getFreshClient(r.Context(), id)
 	if err != nil {
 		writeJSON(w, 503, map[string]any{"detail": err.Error()})
 		return
@@ -153,7 +171,7 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, id string) {
 	writeJSON(w, 200, map[string]any{"account_id": a.cfg.ID, "positions": positions, "orders": []any{}, "ticks": map[string]any{}, "refreshed_at": snap.SnapshotAt, "age_seconds": time.Since(snap.SnapshotAt).Seconds(), "last_error": snap.Error, "source": "mt5_api_go", "account_info": accountInfo(snap)})
 }
 func (s *server) health(w http.ResponseWriter, r *http.Request, id string) {
-	_, c, err := s.getClient(r.Context(), id)
+	_, c, err := s.getFreshClient(r.Context(), id)
 	if err != nil {
 		writeJSON(w, 200, map[string]any{"bridge_alive": false, "terminal_logged_in": false, "error": err.Error()})
 		return
