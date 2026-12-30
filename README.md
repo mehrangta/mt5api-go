@@ -59,3 +59,19 @@ Use the exact broker symbol, including any suffix. Quote streaming uses a separa
 Run `go mod verify`, `go vet ./...` and `go test ./...`. The optional network latency test requires explicit opt-in via `MT5LAT=1`. Use only accounts and endpoints you are authorized to access.
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
+
+### AMarkets WebTerminal
+
+Set `WebTerminalOptions.URL` to the exact HTTPS page for the account.
+The client selects the extended login layout for these two hosts automatically.
+Leave `FallbackToServer` disabled to keep connections on the selected origin.
+
+| Server | URL |
+| --- | --- |
+| AMarkets-Demo | https://mt5demo.amarkets.dev/terminal |
+| AMarkets-Real | https://platform.5dservice.net/terminal |
+
+For a read-only demo check, supply `MT5_LOGIN` and `MT5_PASSWORD` through
+your secret manager and run
+`MT5_URL=https://mt5demo.amarkets.dev/terminal go run ./examples/account`.
+A successful snapshot alone does not establish quote freshness or order execution.

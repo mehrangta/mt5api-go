@@ -475,3 +475,34 @@ func TestPinnedIPWithoutCertificateVerification(t *testing.T) {
 		t.Fatal("fixed-IP mode changed the shared dialer")
 	}
 }
+
+func TestAMarketsLoginLayout(t *testing.T) {
+	for _, tc := range []struct {
+		page string
+		size int
+	}{
+		{"https://mt5demo.amarkets.dev/terminal", 920},
+		{"https://platform.5dservice.net/terminal", 920},
+		{"https://MT5DEMO.AMARKETS.DEV:443/terminal?marketwatch=EURUSD", 920},
+		{"https://mt5demo.amarkets.dev.example.org/terminal", 912},
+		{"https://platform.5dservice.net:8443/terminal", 912},
+		{"", 912},
+	} {
+		t.Run(tc.page, func(t *testing.T) {
+			meta, host, err := terminalLoginOptions(WebTerminalOptions{URL: tc.page})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := loginPayload(42, "fixture", meta, 123)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := make([]byte, tc.size)
+			copy(want, b)
+			got := terminalLoginLayout(host, b)
+			if !bytes.Equal(got, want) || little.Uint64(got[904:]) != 123 {
+				t.Fatalf("unexpected login layout for %q (%d bytes)", host, len(got))
+			}
+		})
+	}
+}

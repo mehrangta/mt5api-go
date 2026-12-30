@@ -151,6 +151,7 @@ func loginWithOptions(ctx context.Context, server, pinnedIP string, account uint
 		if err != nil {
 			return nil, err
 		}
+		payload = terminalLoginLayout(authority, payload)
 	}
 	previous, _ := ctx.Value(previousSessionKey{}).(*accountSession)
 	if accessName != "" {
@@ -207,4 +208,14 @@ func authenticate(ctx context.Context, conn *websocket.Conn, key, payload []byte
 		return 0, [160]byte{}, errors.New("登录响应缺少账户标识")
 	}
 	return little.Uint64(reply[160:168]), [160]byte(reply[:160]), nil
+}
+
+// AMarkets WebTerminal build 6410 appends a reserved uint64 after
+// the previous session ID. Keep the existing offsets on reconnect.
+func terminalLoginLayout(authority string, payload []byte) []byte {
+	switch authority {
+	case "mt5demo.amarkets.dev", "platform.5dservice.net":
+		return append(payload, make([]byte, 8)...)
+	}
+	return payload
 }
