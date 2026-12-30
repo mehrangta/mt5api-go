@@ -214,7 +214,7 @@ func authenticate(ctx context.Context, conn *websocket.Conn, key, payload []byte
 // the previous session ID. Keep the existing offsets on reconnect.
 func terminalLoginLayout(authority string, payload []byte) []byte {
 	switch authority {
-	case "mt5demo.amarkets.dev", "platform.5dservice.net":
+	case "mt5demo.amarkets.dev", "platform.5dservice.net", "console.eplanetbrokers.com":
 		return append(payload, make([]byte, 8)...)
 	}
 	return payload
