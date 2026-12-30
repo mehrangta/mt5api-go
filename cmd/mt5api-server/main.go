@@ -226,6 +226,67 @@ func (s *server) symbol(w http.ResponseWriter, r *http.Request, id, name string)
 	}
 	writeJSON(w, 200, s.storedCommand(map[string]any{"symbol": info}))
 }
+func parseTimeframe(value string) (mt5.Timeframe, error) {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case "M1":
+		return mt5.TimeframeM1, nil
+	case "M5":
+		return mt5.TimeframeM5, nil
+	case "M15":
+		return mt5.TimeframeM15, nil
+	case "M30":
+		return mt5.TimeframeM30, nil
+	case "H1":
+		return mt5.TimeframeH1, nil
+	case "H4":
+		return mt5.TimeframeH4, nil
+	case "D1":
+		return mt5.TimeframeD1, nil
+	case "W1":
+		return mt5.TimeframeW1, nil
+	case "MN1":
+		return mt5.TimeframeMN1, nil
+	default:
+		return 0, fmt.Errorf("unsupported timeframe %q", value)
+	}
+}
+func (s *server) candles(w http.ResponseWriter, r *http.Request, id string) {
+	_, c, err := s.getFreshClient(r.Context(), id)
+	if err != nil {
+		writeJSON(w, 503, map[string]any{"detail": err.Error()})
+		return
+	}
+	q := r.URL.Query()
+	name := strings.TrimSpace(q.Get("symbol"))
+	tf, err := parseTimeframe(q.Get("timeframe"))
+	if err != nil || name == "" {
+		if err == nil {
+			err = errors.New("symbol is required")
+		}
+		writeJSON(w, 400, map[string]any{"detail": err.Error()})
+		return
+	}
+	from, err := time.Parse(time.RFC3339Nano, q.Get("date_from"))
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"detail": "date_from must be RFC3339"})
+		return
+	}
+	to, err := time.Parse(time.RFC3339Nano, q.Get("date_to"))
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"detail": "date_to must be RFC3339"})
+		return
+	}
+	bars, err := c.HistoryBars(r.Context(), name, tf, from.UTC(), to.UTC())
+	if err != nil {
+		writeJSON(w, 503, map[string]any{"detail": err.Error()})
+		return
+	}
+	rows := make([]map[string]any, 0, len(bars))
+	for _, b := range bars {
+		rows = append(rows, map[string]any{"open_time": b.Time.UTC().Format(time.RFC3339Nano), "time": b.Time.Unix(), "open": b.Open, "high": b.High, "low": b.Low, "close": b.Close, "tick_volume": b.TickVolume, "volume": b.TickVolume, "real_volume": b.RealVolume, "spread": b.Spread})
+	}
+	writeJSON(w, 200, map[string]any{"count": len(rows), "candles": rows, "source": "mt5_api_go_native", "symbol": name, "timeframe": strings.ToUpper(q.Get("timeframe")), "date_from": from.UTC(), "date_to": to.UTC()})
+}
 func (s *server) command(w http.ResponseWriter, r *http.Request, id string) {
 	a, c, err := s.getClient(r.Context(), id)
 	if err != nil {
@@ -319,6 +380,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if p[3] == "symbols" && len(p) >= 5 && r.Method == "GET" {
 			s.symbol(w, r, id, strings.Join(p[4:], "/"))
+			return
+		}
+		if p[3] == "market" && len(p) >= 5 && p[4] == "candles" && r.Method == "GET" {
+			s.candles(w, r, id)
 			return
 		}
 		if p[3] == "positions" && len(p) >= 6 && p[5] == "close" {
