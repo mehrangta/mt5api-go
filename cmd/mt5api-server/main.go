@@ -130,6 +130,11 @@ func commandResult(result any) map[string]any {
 	id := hex.EncodeToString(idb)
 	return map[string]any{"id": id, "command_id": id, "status": "SUCCEEDED", "result": result, "error": ""}
 }
+func (s *server) storedCommand(result any) map[string]any {
+	command := commandResult(result)
+	s.commands.Store(command["id"], command)
+	return command
+}
 func (s *server) live(w http.ResponseWriter, r *http.Request, id string) {
 	a, c, err := s.getClient(r.Context(), id)
 	if err != nil {
@@ -172,14 +177,14 @@ func (s *server) positions(w http.ResponseWriter, r *http.Request, id string) {
 	for _, p := range ps {
 		rows = append(rows, positionJSON(p))
 	}
-	writeJSON(w, 200, commandResult(map[string]any{"positions": rows, "orders": []any{}}))
+	writeJSON(w, 200, s.storedCommand(map[string]any{"positions": rows, "orders": []any{}}))
 }
 func (s *server) orders(w http.ResponseWriter, r *http.Request, id string) {
 	if _, _, err := s.getClient(r.Context(), id); err != nil {
 		writeJSON(w, 503, map[string]any{"detail": err.Error()})
 		return
 	}
-	writeJSON(w, 200, commandResult(map[string]any{"orders": []any{}, "positions": []any{}}))
+	writeJSON(w, 200, s.storedCommand(map[string]any{"orders": []any{}, "positions": []any{}}))
 }
 func (s *server) history(w http.ResponseWriter, r *http.Request, id string) {
 	if _, _, err := s.getClient(r.Context(), id); err != nil {
@@ -188,7 +193,7 @@ func (s *server) history(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	// The SDK exposes per-ticket history. The compatibility endpoint remains an
 	// empty, valid collection until a ticket-specific history query is requested.
-	writeJSON(w, 200, commandResult(map[string]any{"history": []any{}, "deals": []any{}, "orders": []any{}, "trades": []any{}}))
+	writeJSON(w, 200, s.storedCommand(map[string]any{"history": []any{}, "deals": []any{}, "orders": []any{}, "trades": []any{}}))
 }
 func (s *server) symbol(w http.ResponseWriter, r *http.Request, id, name string) {
 	_, c, err := s.getClient(r.Context(), id)
@@ -201,7 +206,7 @@ func (s *server) symbol(w http.ResponseWriter, r *http.Request, id, name string)
 		writeJSON(w, 404, map[string]any{"detail": err.Error()})
 		return
 	}
-	writeJSON(w, 200, commandResult(map[string]any{"symbol": info}))
+	writeJSON(w, 200, s.storedCommand(map[string]any{"symbol": info}))
 }
 func (s *server) command(w http.ResponseWriter, r *http.Request, id string) {
 	a, c, err := s.getClient(r.Context(), id)
