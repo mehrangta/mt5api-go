@@ -205,13 +205,23 @@ func (s *server) orders(w http.ResponseWriter, r *http.Request, id string) {
 	writeJSON(w, 200, s.storedCommand(map[string]any{"orders": []any{}, "positions": []any{}}))
 }
 func (s *server) history(w http.ResponseWriter, r *http.Request, id string) {
-	if _, _, err := s.getClient(r.Context(), id); err != nil {
+	_, c, err := s.getClient(r.Context(), id)
+	if err != nil {
 		writeJSON(w, 503, map[string]any{"detail": err.Error()})
 		return
 	}
-	// The SDK exposes per-ticket history. The compatibility endpoint remains an
-	// empty, valid collection until a ticket-specific history query is requested.
-	writeJSON(w, 200, s.storedCommand(map[string]any{"history": []any{}, "deals": []any{}, "orders": []any{}, "trades": []any{}}))
+	days := 30
+	if raw := r.URL.Query().Get("days"); raw != "" {
+		if n, e := strconv.Atoi(raw); e == nil && n > 0 && n <= 3650 { days = n }
+	}
+	to := time.Now().UTC()
+	from := to.AddDate(0, 0, -days)
+	deals, err := c.HistoryDeals(r.Context(), from.Format("2006-01-02"), to.Format("2006-01-02"))
+	if err != nil {
+		writeJSON(w, 503, map[string]any{"detail": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"history": deals, "deals": deals, "orders": []any{}, "trades": deals, "source": "mt5_api_go"})
 }
 func (s *server) symbol(w http.ResponseWriter, r *http.Request, id, name string) {
 	_, c, err := s.getClient(r.Context(), id)

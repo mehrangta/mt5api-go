@@ -3,7 +3,40 @@ package mt5
 import (
 	"context"
 	"errors"
+	"sort"
 )
+
+// HistoryDeals returns all broker deals visible in the inclusive date range.
+// It is the account-level history primitive used by the HTTP bridge.
+func (c *Client) HistoryDeals(ctx context.Context, from, to string) ([]Deal, error) {
+	period, err := historyRange(from, to)
+	if err != nil {
+		return nil, err
+	}
+	var result []Deal
+	err = c.withSession(ctx, func(ctx context.Context, s *accountSession) error {
+		body, err := s.request(ctx, cmdHistory, period)
+		if err != nil { return err }
+		rows, _, err := historyRows(body)
+		if err != nil { return err }
+		seen := map[uint64]bool{}
+		for len(rows) >= dealSize {
+			d, ok := decodeFill(rows[:dealSize])
+			rows = rows[dealSize:]
+			if ok && !seen[d.Ticket] {
+				seen[d.Ticket] = true
+				result = append(result, d)
+			}
+		}
+		return nil
+	})
+	if err != nil { return nil, err }
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].TimeMS == result[j].TimeMS { return result[i].Ticket < result[j].Ticket }
+		return result[i].TimeMS < result[j].TimeMS
+	})
+	return result, nil
+}
 
 // PositionDeals returns fills from all orders on a position. BalanceDeals
 // returns cash deposits and withdrawals (DEAL_TYPE_BALANCE) in the same range.
