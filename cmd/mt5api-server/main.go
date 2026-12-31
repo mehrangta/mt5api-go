@@ -191,7 +191,7 @@ func (s *server) health(w http.ResponseWriter, r *http.Request, id string) {
 	writeJSON(w, 200, map[string]any{"bridge_alive": true, "process_alive": true, "terminal_logged_in": snap.Synced, "trade_allowed": true, "trade_expert": true, "account_login": snap.Login, "terminal_process_count": 1, "terminal_maxbars": 10000000, "history_limit_applied": true, "equity": snap.Equity, "balance": snap.Balance, "margin_free": snap.FreeMargin, "server": snap.Server, "name": snap.Name, "company": snap.Company, "currency": snap.Currency, "error": snap.Error, "account_info": info, "health": map[string]any{"account_info": info}})
 }
 func (s *server) positions(w http.ResponseWriter, r *http.Request, id string) {
-	_, c, err := s.getClient(r.Context(), id)
+	_, c, err := s.getFreshClient(r.Context(), id)
 	if err != nil {
 		writeJSON(w, 503, map[string]any{"detail": err.Error()})
 		return
@@ -215,7 +215,7 @@ func (s *server) orders(w http.ResponseWriter, r *http.Request, id string) {
 	writeJSON(w, 200, s.storedCommand(map[string]any{"orders": []any{}, "positions": []any{}}))
 }
 func (s *server) history(w http.ResponseWriter, r *http.Request, id string) {
-	_, c, err := s.getClient(r.Context(), id)
+	_, c, err := s.getFreshClient(r.Context(), id)
 	if err != nil {
 		writeJSON(w, 503, map[string]any{"detail": err.Error()})
 		return
