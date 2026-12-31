@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,6 +97,15 @@ func (s *server) account(id string) (*accountState, error) {
 		return nil, fmt.Errorf("account %q not found", id)
 	}
 	return a, nil
+}
+
+func (s *server) accounts(w http.ResponseWriter, r *http.Request) {
+	rows := make([]map[string]any, 0, len(s.accounts))
+	for id, a := range s.accounts {
+		rows = append(rows, map[string]any{"id": id, "account_id": id, "login": a.cfg.Login, "server": a.cfg.Server, "source": "mt5_api_go"})
+	}
+	slices.SortFunc(rows, func(a, b map[string]any) int { return strings.Compare(fmt.Sprint(a["id"]), fmt.Sprint(b["id"])) })
+	writeJSON(w, 200, map[string]any{"accounts": rows, "source": "mt5_api_go"})
 }
 func (s *server) auth(w http.ResponseWriter, r *http.Request) bool {
 	if s.apiKey != "" && r.Header.Get("X-API-Key") != s.apiKey {
@@ -212,7 +222,9 @@ func (s *server) history(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	days := 30
 	if raw := r.URL.Query().Get("days"); raw != "" {
-		if n, e := strconv.Atoi(raw); e == nil && n > 0 && n <= 3650 { days = n }
+		if n, e := strconv.Atoi(raw); e == nil && n > 0 && n <= 3650 {
+			days = n
+		}
 	}
 	to := time.Now().UTC()
 	from := to.AddDate(0, 0, -days)
@@ -410,6 +422,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, accountInfo(c.Account()))
 			return
 		}
+	}
+	if len(p) == 2 && p[0] == "v2" && p[1] == "accounts" && r.Method == "GET" {
+		s.accounts(w, r)
+		return
 	}
 	if len(p) == 3 && p[0] == "v2" && p[1] == "commands" {
 		if v, ok := s.commands.Load(p[2]); ok {
