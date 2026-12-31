@@ -99,7 +99,7 @@ func (s *server) account(id string) (*accountState, error) {
 	return a, nil
 }
 
-func (s *server) accounts(w http.ResponseWriter, r *http.Request) {
+func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
 	rows := make([]map[string]any, 0, len(s.accounts))
 	for id, a := range s.accounts {
 		rows = append(rows, map[string]any{"id": id, "account_id": id, "login": a.cfg.Login, "server": a.cfg.Server, "source": "mt5_api_go"})
@@ -424,7 +424,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(p) == 2 && p[0] == "v2" && p[1] == "accounts" && r.Method == "GET" {
-		s.accounts(w, r)
+		s.listAccounts(w, r)
 		return
 	}
 	if len(p) == 3 && p[0] == "v2" && p[1] == "commands" {
