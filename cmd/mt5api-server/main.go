@@ -248,6 +248,20 @@ func (s *server) symbol(w http.ResponseWriter, r *http.Request, id, name string)
 	}
 	writeJSON(w, 200, s.storedCommand(map[string]any{"symbol": info}))
 }
+
+func (s *server) symbols(w http.ResponseWriter, r *http.Request, id string) {
+	_, c, err := s.getFreshClient(r.Context(), id)
+	if err != nil {
+		writeJSON(w, 503, map[string]any{"detail": err.Error()})
+		return
+	}
+	names, err := c.Symbols(r.Context())
+	if err != nil {
+		writeJSON(w, 503, map[string]any{"detail": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"symbols": names, "source": "mt5_api_go"})
+}
 func parseTimeframe(value string) (mt5.Timeframe, error) {
 	switch strings.ToUpper(strings.TrimSpace(value)) {
 	case "M1":
@@ -402,6 +416,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if p[3] == "symbols" && len(p) >= 5 && r.Method == "GET" {
 			s.symbol(w, r, id, strings.Join(p[4:], "/"))
+			return
+		}
+		if p[3] == "symbols" && len(p) == 4 && r.Method == "GET" {
+			s.symbols(w, r, id)
 			return
 		}
 		if p[3] == "market" && len(p) >= 5 && p[4] == "candles" && r.Method == "GET" {
