@@ -190,6 +190,36 @@ func (s *server) health(w http.ResponseWriter, r *http.Request, id string) {
 	info := accountInfo(snap)
 	writeJSON(w, 200, map[string]any{"bridge_alive": true, "process_alive": true, "terminal_logged_in": snap.Synced, "trade_allowed": true, "trade_expert": true, "account_login": snap.Login, "terminal_process_count": 1, "terminal_maxbars": 10000000, "history_limit_applied": true, "equity": snap.Equity, "balance": snap.Balance, "margin_free": snap.FreeMargin, "server": snap.Server, "name": snap.Name, "company": snap.Company, "currency": snap.Currency, "error": snap.Error, "account_info": info, "health": map[string]any{"account_info": info}})
 }
+func (s *server) lifecycle(w http.ResponseWriter, r *http.Request, id, action string) {
+	a, err := s.account(id)
+	if err != nil {
+		writeJSON(w, 404, map[string]any{"detail": err.Error()})
+		return
+	}
+	if action == "stop" {
+		a.close()
+		writeJSON(w, 200, map[string]any{"status": "stopped", "account_id": id, "source": "mt5_api_go"})
+		return
+	}
+	if _, err := a.connect(r.Context()); err != nil {
+		writeJSON(w, 503, map[string]any{"detail": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"status": "running", "account_id": id, "source": "mt5_api_go"})
+}
+func (s *server) login(w http.ResponseWriter, r *http.Request, id string) {
+	a, err := s.account(id)
+	if err != nil {
+		writeJSON(w, 404, map[string]any{"detail": err.Error()})
+		return
+	}
+	a.close()
+	if _, err := a.connect(r.Context()); err != nil {
+		writeJSON(w, 503, map[string]any{"detail": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"status": "logged_in", "account_id": id, "source": "mt5_api_go"})
+}
 func (s *server) positions(w http.ResponseWriter, r *http.Request, id string) {
 	_, c, err := s.getFreshClient(r.Context(), id)
 	if err != nil {
@@ -392,6 +422,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := p[2]
 		if p[3] == "live" {
 			s.live(w, r, id)
+			return
+		}
+		if (p[3] == "start" || p[3] == "stop") && r.Method == "POST" {
+			s.lifecycle(w, r, id, p[3])
+			return
+		}
+		if p[3] == "login" && r.Method == "POST" {
+			s.login(w, r, id)
 			return
 		}
 		if p[3] == "health" {
