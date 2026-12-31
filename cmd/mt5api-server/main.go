@@ -105,7 +105,7 @@ func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, map[string]any{"id": id, "account_id": id, "login": a.cfg.Login, "server": a.cfg.Server, "source": "mt5_api_go", "status": "running", "state": "running", "desired_state": "running", "name": a.cfg.Server})
 	}
 	slices.SortFunc(rows, func(a, b map[string]any) int { return strings.Compare(fmt.Sprint(a["id"]), fmt.Sprint(b["id"])) })
-	writeJSON(w, 200, map[string]any{"accounts": rows, "source": "mt5_api_go", "status": "running", "state": "running", "desired_state": "running", "name": a.cfg.Server})
+	writeJSON(w, 200, map[string]any{"accounts": rows, "source": "mt5_api_go"})
 }
 func (s *server) auth(w http.ResponseWriter, r *http.Request) bool {
 	if s.apiKey != "" && r.Header.Get("X-API-Key") != s.apiKey {
@@ -233,7 +233,7 @@ func (s *server) history(w http.ResponseWriter, r *http.Request, id string) {
 		writeJSON(w, 503, map[string]any{"detail": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"history": deals, "deals": deals, "orders": []any{}, "trades": deals, "source": "mt5_api_go", "status": "running", "state": "running", "desired_state": "running", "name": a.cfg.Server})
+	writeJSON(w, 200, map[string]any{"history": deals, "deals": deals, "orders": []any{}, "trades": deals, "source": "mt5_api_go"})
 }
 func (s *server) symbol(w http.ResponseWriter, r *http.Request, id, name string) {
 	_, c, err := s.getClient(r.Context(), id)
